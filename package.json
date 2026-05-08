@@ -13,21 +13,17 @@
 	"description": "Integrates lazy loading for objects and collections in TypeScript classes",
 	"devDependencies": {
 		"@types/node": "^24.10",
-		"typescript": "~5.9"
+		"typescript": "^6.0"
 	},
 	"engines": {
-		"node": ">=18"
+		"node": ">=24"
 	},
-	"exports": {
-		"import": "./esm/lazy-loading.js",
-		"require": "./cjs/lazy-loading.js"
-	},
+	"exports": "./cjs/lazy-loading.js",
 	"files": [
 		"LICENSE",
 		"README.md",
-		"*/*.d.ts",
-		"*/*.js",
-		"!*/esm.*"
+		"cjs",
+		"!*.map"
 	],
 	"homepage": "https://it.rocks",
 	"keywords": [
@@ -51,10 +47,7 @@
 		"url": "git+https://github.com/itrocks-ts/lazy-loading.git"
 	},
 	"scripts": {
-		"build": "npm run build:cjs && npm run build:esm",
-		"build:cjs": "tsc -p tsconfig.cjs.json",
-		"build:esm": "tsc -p tsconfig.esm.json && node esm/esm"
+		"build": "tsc"
 	},
-	"types": "./esm/lazy-loading.d.ts",
-	"version": "0.2.1"
+	"version": "0.2.2"
 }
