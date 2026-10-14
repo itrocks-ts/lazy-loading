@@ -5,6 +5,7 @@
 	},
 	"dependencies": {
 		"@itrocks/class-type": "latest",
+		"@itrocks/decorator": "latest",
 		"@itrocks/property-type": "latest",
 		"@itrocks/reflect": "latest",
 		"@itrocks/storage": "latest",
@@ -49,5 +50,5 @@
 	"scripts": {
 		"build": "tsc"
 	},
-	"version": "0.2.3"
+	"version": "0.2.4"
 }
