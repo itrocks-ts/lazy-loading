@@ -1,3 +1,4 @@
+import { baseType }        from '@itrocks/class-type'
 import { isAnyType }       from '@itrocks/class-type'
 import { Type }            from '@itrocks/class-type'
 import { metadataNameOf }  from '@itrocks/decorator/property'
@@ -49,6 +50,7 @@ function defineObjectProperty<T extends object>(type: Type, property: keyof T, b
 {
 	const metadataName = metadataNameOf(property)
 	const propertyId   = property.toString() + 'Id'
+	const readType     = (type === baseType(builtClass)) ? builtClass : type
 
 	const descriptor: PropertyDescriptorWithProtectGet = {
 		configurable: true,
@@ -56,7 +58,7 @@ function defineObjectProperty<T extends object>(type: Type, property: keyof T, b
 
 		async get() {
 			const id = this[propertyId]
-			return this[property] = id ? await dataSource().read(type, id) : undefined
+			return this[property] = id ? await dataSource().read(readType, id) : undefined
 		},
 
 		set(value) {
