@@ -1,13 +1,16 @@
-import { baseType }        from '@itrocks/class-type'
-import { isAnyType }       from '@itrocks/class-type'
-import { Type }            from '@itrocks/class-type'
-import { metadataNameOf }  from '@itrocks/decorator/property'
-import { CollectionType }  from '@itrocks/property-type'
-import { DeferredType }    from '@itrocks/property-type'
-import { ReflectClass }    from '@itrocks/reflect'
-import { ReflectProperty } from '@itrocks/reflect'
-import { dataSource }      from '@itrocks/storage'
-import { storeOf }         from '@itrocks/store'
+import { baseType }          from '@itrocks/class-type'
+import { isAnyType }         from '@itrocks/class-type'
+import type { ObjectOrType } from '@itrocks/class-type'
+import { Type }              from '@itrocks/class-type'
+import { metadataNameOf }    from '@itrocks/decorator/property'
+import { CollectionType }    from '@itrocks/property-type'
+import { DeferredType }      from '@itrocks/property-type'
+import { ReflectClass }      from '@itrocks/reflect'
+import { ReflectProperty }   from '@itrocks/reflect'
+import { dataSource }        from '@itrocks/storage'
+import { JSON }              from '@itrocks/store'
+import { storeFormatOf }     from '@itrocks/store'
+import { storeOf }           from '@itrocks/store'
 
 export const PROTECT_GET = Symbol('protectGet')
 
@@ -24,45 +27,20 @@ function defineCollectionProperty<T extends object>(elementType: Type, property:
 	const propertyIds  = property.toString() + 'Ids'
 
 	const descriptor: PropertyDescriptorWithProtectGet = {
-		configurable:  true,
-		enumerable:    true,
+		configurable: true,
+		enumerable:   true,
 
-		async get() {
+		async get()
+		{
 			const ids = this[propertyIds]
 			return this[property] = ids
 				? await dataSource().readMultiple(elementType, ids)
 				: await dataSource().readCollection(this, property, elementType)
 		},
 
-		set(value) {
+		set(value)
+		{
 			delete this[propertyIds]
-			Object.defineProperty(this, property, { configurable: true, enumerable: true, value, writable: true })
-			Reflect.defineMetadata(PROTECT_GET, false, this, metadataName)
-		}
-
-	}
-	Object.defineProperty(builtClass.prototype, property, descriptor)
-	Reflect.defineMetadata(PROTECT_GET, true, builtClass.prototype, metadataName)
-	return property
-}
-
-function defineObjectProperty<T extends object>(type: Type, property: keyof T, builtClass: Type<T>)
-{
-	const metadataName = metadataNameOf(property)
-	const propertyId   = property.toString() + 'Id'
-	const readType     = (type === baseType(builtClass)) ? builtClass : type
-
-	const descriptor: PropertyDescriptorWithProtectGet = {
-		configurable: true,
-		enumerable:   true,
-
-		async get() {
-			const id = this[propertyId]
-			return this[property] = id ? await dataSource().read(readType, id) : undefined
-		},
-
-		set(value) {
-			delete this[propertyId]
 			Object.defineProperty(this, property, { configurable: true, enumerable: true, value, writable: true })
 			Reflect.defineMetadata(PROTECT_GET, false, this, metadataName)
 		}
@@ -84,6 +62,37 @@ function defineCollectionPropertyAction<T extends object>(
 	return false
 }
 
+function defineObjectProperty<T extends object>(type: Type, property: keyof T, builtClass: Type<T>)
+{
+	const metadataName = metadataNameOf(property)
+	const propertyId   = property.toString() + 'Id'
+	const readType     = (type === baseType(builtClass)) ? builtClass : type
+
+	const descriptor: PropertyDescriptorWithProtectGet = {
+		configurable: true,
+		enumerable:   true,
+
+		async get()
+		{
+			const id = this[propertyId]
+			return this[property] = id
+				? await dataSource().read(readType, id)
+				: undefined
+		},
+
+		set(value)
+		{
+			delete this[propertyId]
+			Object.defineProperty(this, property, { configurable: true, enumerable: true, value, writable: true })
+			Reflect.defineMetadata(PROTECT_GET, false, this, metadataName)
+		}
+
+	}
+	Object.defineProperty(builtClass.prototype, property, descriptor)
+	Reflect.defineMetadata(PROTECT_GET, true, builtClass.prototype, metadataName)
+	return property
+}
+
 function defineObjectPropertyAction<T extends object>(
 	BuiltClass: Type<T>, properties: Array<keyof T>, property: ReflectProperty<T>
 ) {
@@ -97,14 +106,20 @@ function defineObjectPropertyAction<T extends object>(
 
 export function initClass<T extends object>(classType: Type<T>): Type<T> | undefined
 {
-	try { if (!storeOf(classType)) return }
-	catch { return }
+	try {
+		if (!storeOf(classType)) return
+	}
+	catch {
+		return
+	}
 
 	const properties: Array<keyof T> = []
 
 	// @ts-ignore TS2415 classType is always a heritable class, not a function.
-	const BuiltClass: Type<T> = (() => class extends classType<T> {
-		constructor(...args: any[]) {
+	const BuiltClass: Type<T> = (() => class extends classType<T>
+	{
+		constructor(...args: any[])
+		{
 			super(...args)
 			for (const property of properties) {
 				const value = Object.getOwnPropertyDescriptor(this, property)?.value
@@ -122,6 +137,8 @@ export function initClass<T extends object>(classType: Type<T>): Type<T> | undef
 	let resultingBuiltClass = undefined
 
 	for (const property of new ReflectClass(classType).properties) {
+		const storage = storeOf(classType, property.name)
+		if ((storage === false) || isJsonProperty(classType, property.name)) continue
 		const propertyType = property.type
 		if (!propertyType) continue
 		if (propertyType instanceof CollectionType) {
@@ -149,7 +166,7 @@ export function initLazyLoading()
 {
 	const already = new Map<ModuleType, ModuleType | undefined>
 	let   defer: boolean | undefined
-	const Module  = require('module')
+	const Module                       = require('module')
 	const superRequire: (...args: any) => typeof Module = Module.prototype.require
 
 	function initModule(module: ModuleType | undefined, original: ModuleType): ModuleType
@@ -177,14 +194,20 @@ export function initLazyLoading()
 			}
 			module[name] = withORM
 		}
-		return (defer || replacements.size) ? (module ?? { ...original }) : original
+		return (defer || replacements.size)
+			? (module ?? { ...original })
+			: original
 	}
 
 	function resolveDeferredActions()
 	{
 		while (deferredActions.length) {
-			if (deferredActions[deferredActions.length - 1]()) deferredActions.pop()
-			else break
+			if (deferredActions[deferredActions.length - 1]()) {
+				deferredActions.pop()
+			}
+			else {
+				break
+			}
 		}
 	}
 
@@ -218,7 +241,8 @@ export function initLazyLoading()
 				Object.defineProperty(module, name, {
 					configurable: true,
 					enumerable:   true,
-					get() {
+					get()
+					{
 						if (original[name] !== undefined) {
 							resolveDeferredModules()
 							resolveDeferredActions()
@@ -226,7 +250,8 @@ export function initLazyLoading()
 						}
 						return value
 					},
-					set(value) {
+					set(value)
+					{
 						let descriptor = Object.getOwnPropertyDescriptor(original, name)
 							?? { configurable: true, enumerable: true }
 						delete descriptor.get
@@ -246,4 +271,9 @@ export function initLazyLoading()
 		return module ?? original
 	}
 
+}
+
+export function isJsonProperty<T extends object>(target: ObjectOrType<T>, property: keyof T): boolean
+{
+	return storeFormatOf(target, property) === JSON
 }

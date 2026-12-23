@@ -41,7 +41,7 @@ import { initLazyLoading } from '@itrocks/lazy-loading'
 initLazyLoading()
 
 // After this point, imports may be wrapped with lazy-loading behaviour
-import { User } from './user.js'
+import { User }            from './user.js'
 
 async function run() {
   // Assuming the store and data source are configured elsewhere
@@ -249,3 +249,8 @@ sequence, before loading the bulk of your entity modules.
 - Implement advanced persistence strategies by inspecting
   `PROTECT_GET` metadata when deciding how and when to persist entity
   properties.
+
+## Embedded and transient properties
+
+Properties marked `@Store(false)` or `@Store(JSON)` are not replaced with relationship lazy loaders.
+The database adapter hydrates embedded JSON values directly.
