@@ -19,7 +19,7 @@ type ModuleType = Record<string, any>
 export type PropertyDescriptorWithProtectGet = PropertyDescriptor & ThisType<any> & { [PROTECT_GET]?: true }
 
 const deferredActions = new Array<() => boolean>
-const deferredModules = new Array<[any, any, string]>
+const deferredModules = new Array<[ModuleType, ModuleType]>
 
 function defineCollectionProperty<T extends object>(elementType: Type, property: keyof T, builtClass: Type<T>)
 {
@@ -164,64 +164,64 @@ export function initClass<T extends object>(classType: Type<T>): Type<T> | undef
 
 export function initLazyLoading()
 {
-	const already = new Map<ModuleType, ModuleType | undefined>
-	let   defer: boolean | undefined
-	const Module                       = require('module')
+	const already   = new Map<ModuleType, ModuleType | undefined>
+	let   resolving = false
+	const Module    = require('module')
 	const superRequire: (...args: any) => typeof Module = Module.prototype.require
 
-	function initModule(module: ModuleType | undefined, original: ModuleType): ModuleType
+	function initModule(module: ModuleType | undefined, original: ModuleType)
 	{
-		defer = undefined
-		let replacements = new Map<Type, Type>
+		let   defer: boolean | undefined
+		const replacements = new Map<Type, Type>
 		for (const [name, type] of Object.entries(original)) {
 			defer = (defer === undefined)
 				? (type === undefined)
 				: (defer && (type === undefined))
-			if (!isAnyType(type)) continue
-			if (module && replacements) {
-				const replacement = replacements.get(type)
-				if (replacement) {
-					module[name] = replacement
-					continue
+			if (!isAnyType(type) || !storeOf(type)) {
+				if (module) {
+					module[name] = type
 				}
+				continue
 			}
-			const withORM = initClass(type)
-			if (!withORM) continue
-			replacements.set(type, withORM)
 			if (!module) {
 				module = { ...original }
 				already.set(original, module)
 			}
-			module[name] = withORM
+			// Reflection can require this same export before its lazy subclass is ready.
+			module[name]      = undefined
+			const replacement = replacements.get(type) ?? initClass(type) ?? type
+			replacements.set(type, replacement)
+			module[name] = replacement
 		}
-		return (defer || replacements.size)
-			? (module ?? { ...original })
-			: original
-	}
-
-	function resolveDeferredActions()
-	{
-		while (deferredActions.length) {
-			if (deferredActions[deferredActions.length - 1]()) {
-				deferredActions.pop()
-			}
-			else {
-				break
-			}
+		return {
+			defer,
+			module: module ?? (defer ? { ...original } : original)
 		}
 	}
 
-	function resolveDeferredModules()
+	function resolveDeferred()
 	{
-		while (deferredModules.length) {
-			const [original, module, _file] = deferredModules[deferredModules.length - 1]
-			if (initModule(module, original) === original) {
-				Object.assign(module, original)
+		// Resolving a relation can load another module and re-enter the require hook.
+		if (resolving) return
+		resolving = true
+		try {
+			while (deferredModules.length) {
+				const index = deferredModules.findLastIndex(
+					([original]) => Object.values(original).some(value => value !== undefined)
+				)
+				if (index < 0) break
+				const [original, module] = deferredModules[index]
+				deferredModules.splice(index, 1)
+				initModule(module, original)
 			}
-			if (defer) break
-			else {
-				deferredModules.pop()
+			for (let index = deferredActions.length - 1; index >= 0; index --) {
+				if (deferredActions[index]()) {
+					deferredActions.splice(index, 1)
+				}
 			}
+		}
+		finally {
+			resolving = false
 		}
 	}
 
@@ -234,21 +234,17 @@ export function initLazyLoading()
 		}
 		already.set(original, original)
 
-		const module = initModule(alreadyModule, original)
+		const { defer, module } = initModule(alreadyModule, original)
 		if (defer) {
-			// { ...original } into module may be enough. \/ this allows resolving during accessing value, if it is late.
-			for (const [name, value] of Object.entries(original)) {
+			for (const name of Object.keys(original)) {
 				Object.defineProperty(module, name, {
 					configurable: true,
 					enumerable:   true,
 					get()
 					{
-						if (original[name] !== undefined) {
-							resolveDeferredModules()
-							resolveDeferredActions()
-							return module[name]
-						}
-						return value
+						if ((original[name] === undefined) || resolving) return undefined
+						resolveDeferred()
+						return Object.getOwnPropertyDescriptor(module, name)?.value
 					},
 					set(value)
 					{
@@ -262,11 +258,10 @@ export function initLazyLoading()
 				})
 			}
 			already.set(original, module)
-			deferredModules.push([original, module, arguments[0]])
+			deferredModules.push([original, module])
 		}
 
-		resolveDeferredModules()
-		resolveDeferredActions()
+		resolveDeferred()
 
 		return module ?? original
 	}
