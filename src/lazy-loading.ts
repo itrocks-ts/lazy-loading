@@ -112,7 +112,11 @@ export function initClass<T extends object>(classType: Type<T>): Type<T> | undef
 	catch {
 		return
 	}
+	return initEntity(classType)
+}
 
+function initEntity<T extends object>(classType: Type<T>, entry?: { module: ModuleType, name: string })
+{
 	const properties: Array<keyof T> = []
 
 	// @ts-ignore TS2415 classType is always a heritable class, not a function.
@@ -134,8 +138,12 @@ export function initClass<T extends object>(classType: Type<T>): Type<T> | undef
 		}
 	})()
 
-	let resultingBuiltClass = undefined
+	// Reflecting a relation can load a module whose decorators already need this constructor.
+	if (entry) {
+		entry.module[entry.name] = BuiltClass
+	}
 
+	let resultingBuiltClass = undefined
 	for (const property of new ReflectClass(classType).properties) {
 		const storage = storeOf(classType, property.name)
 		if ((storage === false) || isJsonProperty(classType, property.name)) continue
@@ -187,9 +195,7 @@ export function initLazyLoading()
 				module = { ...original }
 				already.set(original, module)
 			}
-			// Reflection can require this same export before its lazy subclass is ready.
-			module[name]      = undefined
-			const replacement = replacements.get(type) ?? initClass(type) ?? type
+			const replacement = replacements.get(type) ?? initEntity(type, { module, name }) ?? type
 			replacements.set(type, replacement)
 			module[name] = replacement
 		}

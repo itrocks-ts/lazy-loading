@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"experimentalDecorators": true,
+		"outDir": ".compiled",
+		"rootDir": "."
+	},
+	"extends": "../tsconfig.json",
+	"include": ["*.ts"]
+}
